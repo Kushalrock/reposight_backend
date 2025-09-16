@@ -15,12 +15,23 @@ This is the backend for Reposight, a modular, production-ready TypeScript Fastif
 ## Quickstart
 
 1. **Install dependencies:**
+
+   ## Quickstart
+
+   ### 1. Install dependencies
    ```sh
    npm install
    ```
 
-2. **Set up environment variables:**
-   Copy `.env.example` to `.env` and fill in the required values:
+   ### 2. Set up environment variables
+   Copy `.env.example` to `.env` and fill in all required values. You must:
+   - Create a Supabase project and obtain your `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
+   - Generate a strong `JWT_SECRET` and `REPOSIGHT_API_KEY`.
+   - Register a GitHub OAuth App and/or GitHub App (see below) to obtain `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, and `GITHUB_WEBHOOK_SECRET`.
+   - Set `DB_ADAPTER` to `supabase` (or `postgres` if using Postgres).
+   - Set `FRONTEND_URL` to your frontend's URL.
+
+   Example:
    ```env
    NODE_ENV=development
    PORT=3000
@@ -36,21 +47,34 @@ This is the backend for Reposight, a modular, production-ready TypeScript Fastif
    FRONTEND_URL=http://localhost:5173
    ```
 
-3. **Run migrations:**
-   - For Supabase: Use the SQL files in `migrations/` to create tables via the Supabase SQL editor.
-   - For Postgres: Same SQL applies. (See `repositories/adapters/postgresAdapter.ts` for TODO.)
+   #### GitHub OAuth App Setup
+   1. Go to https://github.com/settings/developers and click "New OAuth App".
+   2. Set the callback URL to `http://localhost:5173/auth/callback` (or your frontend's URL).
+   3. Save the `Client ID` and `Client Secret` for your `.env`.
 
-4. **Start the server:**
+   #### GitHub App Setup (for webhooks/integrations)
+   1. Go to https://github.com/settings/apps and click "New GitHub App".
+   2. Set webhook URL to `http://localhost:3000/webhooks/github` (or your deployed backend).
+   3. Generate and download a private key (store as `reposight.pem`).
+   4. Set permissions and subscribe to events as needed.
+   5. Save the App ID, Client ID, Client Secret, and Webhook Secret in your `.env`.
+
+   ### 3. Run database migrations
+   - For Supabase: Use the SQL files in `migrations/` to create tables via the Supabase SQL editor.
+   - For Postgres: Use the same SQL. (See `repositories/adapters/postgresAdapter.ts` for implementation details.)
+
+   ### 4. Start the server
    ```sh
    npm run dev
    ```
 
-5. **API Docs:**
+   ### 5. API Documentation
    - Visit [http://localhost:3000/docs](http://localhost:3000/docs) (API key required in production)
 
-## Scripts
-- `npm run dev` — Start in dev mode (ts-node-dev)
-- `npm run build` — Compile TypeScript
+   ### 6. Seeding/Test Data (Optional)
+   - You may need to create initial users, repositories, or other data in your Supabase/Postgres instance for local development.
+
+   ---
 - `npm run start` — Run compiled server
 - `npm run lint` — Lint code
 - `npm run test` — Run tests
