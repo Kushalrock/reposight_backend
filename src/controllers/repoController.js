@@ -1,5 +1,5 @@
 const repoService = require('../services/repoService');
-const { badRequest, forbidden } = require('../utils/errors');
+const { badRequest } = require('../utils/errors');
 
 module.exports = {
   async searchRepos(req, reply) {
@@ -20,13 +20,20 @@ module.exports = {
 
   async updateRepo(req, reply) {
     const repoId = parseInt(req.params.id, 10);
-    const userId = req.user.userId;
+
+    // Build actor from auth
+    const actor =
+      req.authType === 'bot'
+        ? { type: 'bot' }
+        : { type: 'user', userId: req.user.id };
 
     try {
-      const updated = await repoService.updateRepo(repoId, userId, req.body);
+      const updated = await repoService.updateRepo(repoId, actor, req.body);
       return { repo: updated };
     } catch (err) {
-      if (err.message === 'Forbidden') return reply.code(403).send(forbidden('Not a maintainer'));
+      if (err.message === 'Forbidden') {
+        return reply.code(403).send({ error: 'Forbidden' });
+      }
       throw err;
     }
   },

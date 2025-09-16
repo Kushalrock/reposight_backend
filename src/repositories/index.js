@@ -38,6 +38,7 @@ function RepositoryFactory() {
     reviewRepo: adapter.reviewRepo,
     packRepo: adapter.packRepo,
     metricsRepo: adapter.metricsRepo,
+    contributorMetricsRepo: adapter.contributorMetricsRepo,
     badgeRepo: adapter.badgeRepo,
     maintainerRepo: adapter.maintainerRepo,
     tagRepo: adapter.tagRepo,

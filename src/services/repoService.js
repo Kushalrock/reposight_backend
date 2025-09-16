@@ -21,11 +21,15 @@ async function getRepoDetails(repoId) {
   return { ...repo, tags, reviews, metrics };
 }
 
-async function updateRepo(repoId, userId, fields) {
-  // check if user is a maintainer
-  const maintainers = await repos.maintainerRepo.listMaintainers(repoId);
-  const isMaintainer = maintainers.some(m => m.user_id === userId);
-  if (!isMaintainer) throw new Error('Forbidden');
+async function updateRepo(repoId, actor, fields) {
+  // actor = { type: "user"|"bot", userId? }
+  if (actor.type === 'user') {
+    const maintainers = await repos.maintainerRepo.listMaintainers(repoId);
+    const isMaintainer = maintainers.some(m => m.user_id === actor.userId);
+    if (!isMaintainer) throw new Error('Forbidden');
+  } else if (actor.type !== 'bot') {
+    throw new Error('Forbidden');
+  }
 
   let updated = null;
   if (fields.description) {
@@ -33,13 +37,13 @@ async function updateRepo(repoId, userId, fields) {
   }
   if (fields.tags) {
     for (const tag of fields.tags) {
-      await repos.tagRepo.addTag({ repo_id: repoId, tag, added_by: userId });
+      await repos.tagRepo.addTag({ repo_id: repoId, tag, added_by: actor.userId || null });
     }
   }
 
   await repos.logRepo.insertLog({
     repo_id: repoId,
-    user_id: userId,
+    user_id: actor.userId,
     action: 'repo_updated',
     metadata: fields,
   });

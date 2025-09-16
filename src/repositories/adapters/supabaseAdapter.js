@@ -165,6 +165,31 @@ const prRepo = {
       'prRepo.getPRsByContributor'
     );
   },
+
+  async getPRsByRepo(repoId) {
+    return await exec(
+      supabase.from('Pull_Requests').select('*').eq('repo_id', repoId),
+      'prRepo.getPRsByRepo'
+    );
+  },
+
+  async getPRById(prId) {
+    return await exec(
+      supabase.from('Pull_Requests').select('*').eq('id', prId).single(),
+      'prRepo.getPRById'
+    );
+  },
+
+  async updatePRStatus(prId, status, merged_at = null) {
+    return await exec(
+      supabase.from('Pull_Requests')
+        .update({ status, merged_at })
+        .eq('id', prId)
+        .select()
+        .single(),
+      'prRepo.updatePRStatus'
+    );
+  },
 };
 
 // ----------------------------- FEEDBACK -----------------------------
@@ -265,6 +290,20 @@ const metricsRepo = {
       'metricsRepo.updateContributorMetrics'
     );
   },
+
+  async getRepoMetrics(repo_id) {
+    return await exec(
+      supabase.from('Repo_Metrics').select('*').eq('repo_id', repo_id).single(),
+      'metricsRepo.getRepoMetrics'
+    );
+  },
+
+  async getContributorMetrics(user_id) {
+    return await exec(
+      supabase.from('Contributor_Metrics').select('*').eq('user_id', user_id).single(),
+      'metricsRepo.getContributorMetrics'
+    );
+  },
 };
 
 // ----------------------------- BADGES -----------------------------
@@ -336,7 +375,7 @@ const tagRepo = {
 
 // ----------------------------- REPO LOGS -----------------------------
 const logRepo = {
-  async insertLog({ repo_id, user_id, action, metadata }) {
+  async insertLog({ repo_id, user_id = 'logbot', action, metadata }) {
     return await exec(
       supabase.from('Repo_Logs').insert({
         repo_id,
@@ -430,6 +469,113 @@ const trendingRepo = {
   },
 };
 
+// ----------------------------- CONTRIBUTOR METRICS -----------------------------
+const contributorMetricsRepo = {
+  async getMetricsByUser(user_id) {
+    return await exec(
+      supabase.from('Contributor_Metrics').select('*').eq('user_id', user_id).single(),
+      'contributorMetricsRepo.getMetricsByUser'
+    );
+  },
+
+  async incrementPRCount(user_id, repo_id) {
+    // Fetch current metrics (or initialize)
+    let metrics = null;
+    try {
+      metrics = await this.getMetricsByUser(user_id);
+    } catch (_) {
+      metrics = null;
+    }
+
+    // Determine if this is the first PR for this repo by this user (including current PR)
+    const prsForRepo = await exec(
+      supabase.from('Pull_Requests').select('id').eq('contributor_id', user_id).eq('repo_id', repo_id),
+      'contributorMetricsRepo.incrementPRCount.prsForRepo'
+    );
+    const isFirstForRepo = (prsForRepo?.length || 0) === 1;
+
+    const newMetrics = {
+      user_id,
+      total_prs: (metrics?.total_prs || 0) + 1,
+      merged_prs: metrics?.merged_prs || 0,
+      avg_feedback_score: metrics?.avg_feedback_score ?? null,
+      repos_contributed: (metrics?.repos_contributed || 0) + (isFirstForRepo ? 1 : 0),
+      last_updated_at: new Date().toISOString(),
+    };
+
+    return await exec(
+      supabase.from('Contributor_Metrics').upsert(newMetrics, { onConflict: 'user_id' }).select().single(),
+      'contributorMetricsRepo.incrementPRCount'
+    );
+  },
+
+  async incrementMergedPR(user_id) {
+    let metrics = null;
+    try {
+      metrics = await this.getMetricsByUser(user_id);
+    } catch (_) {
+      metrics = null;
+    }
+    const newMetrics = {
+      user_id,
+      total_prs: metrics?.total_prs || 0,
+      merged_prs: (metrics?.merged_prs || 0) + 1,
+      avg_feedback_score: metrics?.avg_feedback_score ?? null,
+      repos_contributed: metrics?.repos_contributed || 0,
+      last_updated_at: new Date().toISOString(),
+    };
+    return await exec(
+      supabase.from('Contributor_Metrics').upsert(newMetrics, { onConflict: 'user_id' }).select().single(),
+      'contributorMetricsRepo.incrementMergedPR'
+    );
+  },
+
+  async updateFeedbackScore(user_id, newRating) {
+    // Recalculate from Feedbacks
+    const feedbacks = await exec(
+      supabase
+        .from('Feedback')
+        .select('issue_classification_rating,repo_experience_rating,documentation_rating,onboarding_rating')
+        .eq('contributor_id', user_id),
+      'contributorMetricsRepo.updateFeedbackScore.fetchFeedbacks'
+    );
+
+    let avg = null;
+    if (feedbacks && feedbacks.length > 0) {
+      const scores = feedbacks.map(f => (
+        ((f.issue_classification_rating || 0) + (f.repo_experience_rating || 0) + (f.documentation_rating || 0) + (f.onboarding_rating || 0)) / 4
+      ));
+      avg = scores.reduce((a, b) => a + b, 0) / scores.length;
+      // round to 2 decimals to fit NUMERIC(3,2)
+      avg = Math.round(avg * 100) / 100;
+    }
+
+    let metrics = null;
+    try {
+      metrics = await this.getMetricsByUser(user_id);
+    } catch (_) {
+      metrics = null;
+    }
+    const newMetrics = {
+      user_id,
+      total_prs: metrics?.total_prs || 0,
+      merged_prs: metrics?.merged_prs || 0,
+      avg_feedback_score: avg,
+      repos_contributed: metrics?.repos_contributed || 0,
+      last_updated_at: new Date().toISOString(),
+    };
+    return await exec(
+      supabase.from('Contributor_Metrics').upsert(newMetrics, { onConflict: 'user_id' }).select().single(),
+      'contributorMetricsRepo.updateFeedbackScore'
+    );
+  },
+
+  async recalc(user_id) {
+    // For now, recalc only recomputes avg_feedback_score
+    return await this.updateFeedbackScore(user_id);
+  },
+};
+
 module.exports = {
   userRepo,
   repoRepo,
@@ -439,6 +585,7 @@ module.exports = {
   reviewRepo,
   packRepo,
   metricsRepo,
+  contributorMetricsRepo,
   badgeRepo,
   maintainerRepo,
   tagRepo,

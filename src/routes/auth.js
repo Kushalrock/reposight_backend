@@ -1,5 +1,4 @@
 const authController = require('../controllers/authController');
-const jwtAuth = require("../middleware/jwtAuth.js");
 
 async function authRoutes(fastify) {
   // Redirect user to GitHub login
